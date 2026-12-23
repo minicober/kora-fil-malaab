@@ -1,0 +1,63 @@
+name: Build and upload Kora preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ffmpeg, fonts and dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          pip install -r requirements.txt google-api-python-client google-auth google-auth-httplib2
+      - name: Generate video
+        run: python main.py
+      - name: Upload to YouTube (unlisted test)
+        env:
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          python - <<'PY'
+          import os
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          required = ["YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"]
+          missing = [k for k in required if not os.environ.get(k)]
+          if missing:
+              raise SystemExit("Missing GitHub Actions secrets: " + ", ".join(missing))
+
+          creds = Credentials(
+              token=None,
+              refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+              token_uri="https://oauth2.googleapis.com/token",
+              client_id=os.environ["YOUTUBE_CLIENT_ID"],
+              client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+              scopes=["https://www.googleapis.com/auth/youtube.upload"],
+          )
+          youtube = build("youtube", "v3", credentials=creds)
+          body = {
+              "snippet": {
+                  "title": "كورة في الملعب | تجربة رفع الفيديو",
+                  "description": "فيديو تجريبي لقناة كورة في الملعب. سيتم تطوير نظام الأخبار والتحليل التلقائي لاحقًا.",
+                  "categoryId": "17",
+                  "tags": ["كورة في الملعب", "كرة القدم", "مصر"],
+              },
+              "status": {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False},
+          }
+          media = MediaFileUpload("output/kora-preview.mp4", mimetype="video/mp4", resumable=True)
+          response = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
+          print("Uploaded unlisted test video. Video ID:", response["id"])
+          print("Watch URL: https://youtu.be/" + response["id"])
+          PY
