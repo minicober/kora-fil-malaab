@@ -1,12 +1,14 @@
 from pathlib import Path
 import asyncio
+import subprocess
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts
 
 OUT = Path("output")
 OUT.mkdir(exist_ok=True)
 TITLE = "كورة في الملعب"
-SCRIPT = "أهلاً بيكم في كورة في الملعب. تابعونا لتحليلات كروية ورسومات تكتيكية ومتابعة لأهم أخبار الكرة."
+SCRIPT = "أهلاً بيكم في كورة في الملعب. هنا هتلاقوا متابعة وتحليل لأهم أخبار ومباريات كرة القدم، برسومات توضيحية وتعليق بالمصري. تابعونا."
+WIDTH, HEIGHT = 1080, 1920
 
 def get_font(size):
     candidates = [
@@ -19,22 +21,33 @@ def get_font(size):
     return ImageFont.load_default()
 
 def make_card():
-    image = Image.new("RGB", (1080, 1920), (12, 16, 27))
+    image = Image.new("RGB", (WIDTH, HEIGHT), (12, 16, 27))
     draw = ImageDraw.Draw(image)
-    # Original geometric football-inspired design; no club logos or match footage.
-    draw.ellipse((660, 250, 1280, 870), outline=(190, 145, 55), width=18)
-    draw.ellipse((740, 330, 1200, 790), outline=(180, 45, 45), width=8)
-    draw.rounded_rectangle((70, 1120, 1010, 1570), radius=42, fill=(24, 31, 48), outline=(190, 145, 55), width=5)
-    draw.text((100, 1190), TITLE, font=get_font(88), fill=(245, 205, 115), direction="rtl")
-    draw.text((100, 1360), "تحليل • أخبار • تكتيك", font=get_font(48), fill=(245, 245, 245), direction="rtl")
-    draw.text((100, 1740), "محتوى رياضي أصلي", font=get_font(36), fill=(190, 190, 200), direction="rtl")
-    image.save(OUT / "preview.png")
+    draw.ellipse((650, 180, 1320, 850), outline=(190, 145, 55), width=20)
+    draw.ellipse((755, 285, 1215, 745), outline=(180, 45, 45), width=10)
+    draw.rounded_rectangle((65, 1020, 1015, 1570), radius=48, fill=(24, 31, 48), outline=(190, 145, 55), width=5)
+    draw.text((105, 1110), TITLE, font=get_font(92), fill=(245, 205, 115), direction="rtl")
+    draw.text((105, 1290), "تحليل • أخبار • تكتيك", font=get_font(54), fill=(245, 245, 245), direction="rtl")
+    draw.text((105, 1740), "محتوى رياضي أصلي", font=get_font(40), fill=(190, 190, 200), direction="rtl")
+    image.save(OUT / "cover.png")
 
 async def make_voice():
     voice = edge_tts.Communicate(SCRIPT, "ar-EG-SalmaNeural")
     await voice.save(str(OUT / "voice.mp3"))
 
+def make_video():
+    # A simple vertical MP4 from original artwork and narration; no copyrighted match footage.
+    command = [
+        "ffmpeg", "-y", "-loop", "1", "-i", str(OUT / "cover.png"),
+        "-i", str(OUT / "voice.mp3"), "-c:v", "libx264", "-tune", "stillimage",
+        "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
+        "-shortest", "-r", "30", "-vf", "scale=1080:1920,format=yuv420p",
+        str(OUT / "kora-preview.mp4")
+    ]
+    subprocess.run(command, check=True)
+
 if __name__ == "__main__":
     make_card()
     asyncio.run(make_voice())
-    print("Created output/preview.png and output/voice.mp3")
+    make_video()
+    print("Created output/cover.png, output/voice.mp3 and output/kora-preview.mp4")
