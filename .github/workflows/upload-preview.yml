@@ -31,7 +31,7 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           EVENT_NAME: ${{ github.event_name }}
-          SCHEDULE_HOUR: ${{ github.event.schedule }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
         run: |
           python - <<'PY'
           import os, glob, datetime
@@ -47,10 +47,10 @@ jobs:
           files=sorted(glob.glob("output/kora-*.mp4"))
           if len(files)!=5: raise SystemExit(f"Expected 5 videos, found {len(files)}")
           if os.environ["EVENT_NAME"]=="schedule":
-            hour=datetime.datetime.now(datetime.timezone.utc).hour
-            slots={8:0,11:1,14:2,17:3,20:4}
-            if hour not in slots: raise SystemExit("Unexpected schedule hour")
-            chosen=[slots[hour]]
+            cron=os.environ["SCHEDULE_CRON"]
+            slots={"0 8 * * *":0,"0 11 * * *":1,"0 14 * * *":2,"0 17 * * *":3,"0 20 * * *":4}
+            if cron not in slots: raise SystemExit("Unexpected schedule: "+cron)
+            chosen=[slots[cron]]
           else: chosen=range(5)
           for i in chosen:
             body={"snippet":{"title":titles[i],"description":"أخبار وتحليل كرة القدم من قناة كورة في الملعب. #كرة_القدم #shorts","categoryId":"17","tags":["كورة في الملعب","كرة القدم","أخبار كرة القدم","shorts"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
