@@ -21,7 +21,7 @@ jobs:
           pip install -r requirements.txt google-api-python-client google-auth google-auth-httplib2
       - name: Generate video
         run: python main.py
-      - name: Upload to YouTube (unlisted test)
+      - name: Upload to YouTube (public)
         env:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -54,7 +54,7 @@ jobs:
                   "categoryId": "17",
                   "tags": ["كورة في الملعب", "كرة القدم", "مصر"],
               },
-              "status": {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False},
+              "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
           }
           media = MediaFileUpload("output/kora-preview.mp4", mimetype="video/mp4", resumable=True)
           response = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
