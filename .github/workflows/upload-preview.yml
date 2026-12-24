@@ -25,14 +25,16 @@ jobs:
           pip install -r requirements.txt google-api-python-client google-auth google-auth-httplib2
       - name: Generate five distinct videos
         run: python main.py
-      - name: Upload five videos publicly
+      - name: Upload five now, or one scheduled Short
         env:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_HOUR: ${{ github.event.schedule }}
         run: |
           python - <<'PY'
-          import os, glob
+          import os, glob, datetime
           from google.oauth2.credentials import Credentials
           from googleapiclient.discovery import build
           from googleapiclient.http import MediaFileUpload
@@ -44,8 +46,14 @@ jobs:
           titles=["المصري يمطر شباك الجونة بخماسية | كورة في الملعب #shorts","الزمالك يخطف الفوز من طلائع الجيش | كورة في الملعب #shorts","لاتسيو يهزم إنتر في السوبر الإيطالي | كورة في الملعب #shorts","النصر يتفوق على الأهلي بثلاثية | كورة في الملعب #shorts","جالاتا سراي يكتسح موش سبور بسباعية | كورة في الملعب #shorts"]
           files=sorted(glob.glob("output/kora-*.mp4"))
           if len(files)!=5: raise SystemExit(f"Expected 5 videos, found {len(files)}")
-          for i,p in enumerate(files):
+          if os.environ["EVENT_NAME"]=="schedule":
+            hour=datetime.datetime.now(datetime.timezone.utc).hour
+            slots={8:0,11:1,14:2,17:3,20:4}
+            if hour not in slots: raise SystemExit("Unexpected schedule hour")
+            chosen=[slots[hour]]
+          else: chosen=range(5)
+          for i in chosen:
             body={"snippet":{"title":titles[i],"description":"أخبار وتحليل كرة القدم من قناة كورة في الملعب. #كرة_القدم #shorts","categoryId":"17","tags":["كورة في الملعب","كرة القدم","أخبار كرة القدم","shorts"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
-            r=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(p,mimetype="video/mp4",resumable=True)).execute()
+            r=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(files[i],mimetype="video/mp4",resumable=True)).execute()
             print("PUBLIC VIDEO:", "https://youtu.be/"+r["id"])
           PY
