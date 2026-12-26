@@ -45,15 +45,18 @@ jobs:
           yt=build("youtube","v3",credentials=c)
           titles=["المصري يمطر شباك الجونة بخماسية | كورة في الملعب #shorts","الزمالك يخطف الفوز من طلائع الجيش | كورة في الملعب #shorts","لاتسيو يهزم إنتر في السوبر الإيطالي | كورة في الملعب #shorts","النصر يتفوق على الأهلي بثلاثية | كورة في الملعب #shorts","جالاتا سراي يكتسح موش سبور بسباعية | كورة في الملعب #shorts"]
           files=sorted(glob.glob("output/kora-*.mp4"))
-          if len(files)!=5: raise SystemExit(f"Expected 5 videos, found {len(files)}")
+          if not files: raise SystemExit("No videos generated with authentic photos.")
+          # File numbers preserve original story indexes when some stories are skipped.
           if os.environ["EVENT_NAME"]=="schedule":
             cron=os.environ["SCHEDULE_CRON"]
-            slots={"0 8 * * *":0,"0 11 * * *":1,"0 14 * * *":2,"0 17 * * *":3,"0 20 * * *":4}
+            slots={"0 8 * * *":1,"0 11 * * *":2,"0 14 * * *":3,"0 17 * * *":4,"0 20 * * *":5}
             if cron not in slots: raise SystemExit("Unexpected schedule: "+cron)
-            chosen=[slots[cron]]
-          else: chosen=range(5)
-          for i in chosen:
-            body={"snippet":{"title":titles[i],"description":"أخبار وتحليل كرة القدم من قناة كورة في الملعب. #كرة_القدم #shorts","categoryId":"17","tags":["كورة في الملعب","كرة القدم","أخبار كرة القدم","shorts"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
-            r=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(files[i],mimetype="video/mp4",resumable=True)).execute()
+            wanted=slots[cron]
+            chosen=[next((f for f in files if os.path.basename(f)==f"kora-{wanted}.mp4"),files[0])]
+          else: chosen=files
+          for f in chosen:
+            story_no=int(os.path.basename(f).split("-")[1].split(".")[0])-1
+            body={"snippet":{"title":titles[story_no],"description":"أخبار وتحليل كرة القدم من قناة كورة في الملعب. #كرة_القدم #shorts","categoryId":"17","tags":["كورة في الملعب","كرة القدم","أخبار كرة القدم","shorts"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
+            r=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(f,mimetype="video/mp4",resumable=True)).execute()
             print("PUBLIC VIDEO:", "https://youtu.be/"+r["id"])
           PY
