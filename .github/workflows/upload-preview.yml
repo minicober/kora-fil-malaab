@@ -58,7 +58,7 @@ jobs:
             story_no=int(os.path.basename(f).split("-")[1].split(".")[0])-1
             if story_no<0 or story_no>=len(metadata): raise SystemExit("Video metadata index missing for "+f)
             story=metadata[story_no]
-            video_title="أخبار كرة القدم اليوم | "+story["title"]+" | كورة في الملعب #shorts"
+            video_title=("أخبار كرة القدم اليوم | "+story["title"]+" | كورة في الملعب #shorts")[:100].rstrip()
             source_line=("\\nالمصدر: "+story["source_url"]) if story.get("source_url") else ""
             description=(f"{video_title}\\n\\n"
               "ملخص الخبر الكروي المنشور حديثًا، بصوت عربي ومشاهد فوتوغرافية حقيقية.\\n"
