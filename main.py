@@ -1,6 +1,6 @@
 from pathlib import Path
 import asyncio, subprocess, json, urllib.parse, urllib.request, re, math
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter, ImageOps
 import edge_tts
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
@@ -20,13 +20,22 @@ def font(n): return ImageFont.truetype(FONT,n)
 def fetch_commons_images(query, prefix, limit=3):
     found=[]
     try:
-        params={"action":"query","format":"json","generator":"search","gsrnamespace":6,
-                "gsrsearch":query+" filetype:bitmap","gsrlimit":18,
-                "prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":1500}
+        # Search Commons directly and retrieve large, license-attributed photo thumbnails.
+        params={"action":"query","format":"json","list":"search","srnamespace":6,
+                "srsearch":query+" filetype:bitmap","srlimit":24}
         url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(params)
         req=urllib.request.Request(url,headers={"User-Agent":"KoraFilMalaabBot/1.0 (sports video project)"})
         data=json.loads(urllib.request.urlopen(req,timeout=25).read().decode())
-        pages=list(data.get("query",{}).get("pages",{}).values())
+        hits=data.get("query",{}).get("search",[])
+        titles=[hit.get("title") for hit in hits if hit.get("title")]
+        if not titles: return found
+        info_params={"action":"query","format":"json","prop":"imageinfo",
+                     "iiprop":"url|extmetadata","iiurlwidth":1600,
+                     "titles":"|".join(titles[:24])}
+        info_url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(info_params)
+        info_req=urllib.request.Request(info_url,headers={"User-Agent":"KoraFilMalaabBot/1.0"})
+        info_data=json.loads(urllib.request.urlopen(info_req,timeout=25).read().decode())
+        pages=list(info_data.get("query",{}).get("pages",{}).values())
         for page in pages:
             info=page.get("imageinfo",[{}])[0]
             u=info.get("thumburl") or info.get("url")
@@ -46,23 +55,9 @@ def fetch_commons_images(query, prefix, limit=3):
     return found
 
 def fallback_scene(i,j):
-    # Distinct illustrated football scene when a licensed photo is unavailable.
-    palettes=[[(8,45,65),(12,75,85)],[(50,18,35),(95,30,35)],[(18,25,70),(30,55,105)],[(65,35,8),(120,70,12)],[(15,55,35),(25,95,55)]]
-    a,b=palettes[i]
-    im=Image.new("RGB",(W,H),a); d=ImageDraw.Draw(im)
-    for y in range(0,H,8):
-        t=y/H
-        c=tuple(int(a[k]*(1-t)+b[k]*t) for k in range(3))
-        d.line((0,y,W,y),fill=c,width=8)
-    # stadium lights and pitch motif
-    for x in (110,970):
-        d.ellipse((x-90,230,x+90,410),fill=(225,205,140))
-        d.ellipse((x-62,258,x+62,382),fill=(255,245,205))
-    d.rounded_rectangle((110,650,970,1370),radius=65,outline=(235,235,235),width=8)
-    d.line((540,650,540,1370),fill=(235,235,235),width=6)
-    d.ellipse((390,920,690,1220),outline=(235,235,235),width=6)
-    d.ellipse((490,960,590,1060),fill=(245,245,245))
-    return im,"رسم توضيحي"
+    # Never fabricate a football photograph: repeat an authentic photo with a
+    # different crop/mirror treatment if the Commons query returns too few.
+    raise RuntimeError("No authentic football photo available; refusing to publish an illustrated-only video")
 
 def crop_cover(im):
     iw,ih=im.size; scale=max(W/iw,H/ih)
@@ -72,21 +67,24 @@ def crop_cover(im):
 
 def make_scene(im, story, idx, total, number, credit):
     im=crop_cover(im)
-    im=ImageEnhance.Brightness(im).enhance(.56)
-    shade=Image.new("RGBA",(W,H),(2,8,18,75))
+    im=ImageEnhance.Brightness(im).enhance(.68)
+    im=ImageEnhance.Color(im).enhance(1.12)
+    shade=Image.new("RGBA",(W,H),(2,8,18,45))
     im=Image.alpha_composite(im.convert("RGBA"),shade)
     d=ImageDraw.Draw(im)
-    d.rectangle((0,0,W,20),fill=(226,180,85,255))
-    d.rounded_rectangle((45,80,1035,300),radius=36,fill=(5,14,27,215),outline=(226,180,85,255),width=3)
-    d.text((980,112),"كورة في الملعب",font=font(50),fill=(255,218,145),anchor="ra",direction="rtl")
-    d.text((980,205),story["tag"],font=font(34),fill=(220,230,245),anchor="ra",direction="rtl")
-    d.rounded_rectangle((45,1320,1035,1790),radius=38,fill=(4,12,24,230),outline=(226,180,85,255),width=3)
-    d.text((980,1380),story["title"],font=font(58),fill="white",anchor="ra",direction="rtl")
-    d.text((980,1500),f"تحليل ونتائج | المشهد {idx+1}",font=font(34),fill=(255,218,145),anchor="ra",direction="rtl")
-    # Animated progress motif; every scene has a different progress state.
-    d.rounded_rectangle((90,1680,990,1702),radius=11,fill=(80,90,110,255))
-    d.rounded_rectangle((90,1680,90+int(900*(idx+1)/total),1702),radius=11,fill=(226,180,85,255))
-    d.text((980,1740),f"صورة: {credit}",font=font(18),fill=(220,220,225),anchor="ra",direction="rtl")
+    # Broadcast-style graphic package: gold accent, dark translucent panels, lower-third.
+    d.rectangle((0,0,W,18),fill=(232,184,72,255))
+    d.rounded_rectangle((38,58,1042,276),radius=30,fill=(5,12,25,220),outline=(232,184,72,255),width=3)
+    d.text((990,92),"كورة في الملعب",font=font(54),fill=(255,220,145),anchor="ra",direction="rtl",stroke_width=1,stroke_fill=(20,20,20))
+    d.text((990,190),story["tag"],font=font(36),fill=(235,240,250),anchor="ra",direction="rtl")
+    d.rounded_rectangle((38,1280,1042,1808),radius=32,fill=(4,10,22,232),outline=(232,184,72,255),width=3)
+    d.rounded_rectangle((38,1280,58,1808),radius=8,fill=(232,184,72,255))
+    d.text((990,1350),story["title"],font=font(60),fill="white",anchor="ra",direction="rtl",stroke_width=2,stroke_fill=(0,0,0))
+    d.text((990,1480),f"تحليل كروي • المشهد {idx+1}",font=font(36),fill=(255,220,145),anchor="ra",direction="rtl")
+    d.text((990,1580),"لقطات فوتوغرافية حقيقية",font=font(30),fill=(220,232,245),anchor="ra",direction="rtl")
+    d.rounded_rectangle((90,1680,990,1704),radius=12,fill=(70,80,100,255))
+    d.rounded_rectangle((90,1680,90+int(900*(idx+1)/total),1704),radius=12,fill=(232,184,72,255))
+    d.text((990,1745),f"حقوق الصورة: {credit}",font=font(18),fill=(220,220,225),anchor="ra",direction="rtl")
     return im.convert("RGB")
 
 def render_video(story,i,photos,audio_path,out_path):
@@ -127,8 +125,17 @@ async def main():
             if all(item[0].size!=x[0].size or item[0].tobytes()!=x[0].tobytes() for x in unique):
                 unique.append(item)
             if len(unique)==3: break
+        if not unique:
+            raise RuntimeError(f"No authentic photo found for story: {story['title']}. Stop publishing rather than use a fake illustration.")
+        # Build three cinematic visual beats from real photo assets only.
+        base_photos=list(unique)
         while len(unique)<3:
-            unique.append(fallback_scene(i,len(unique)))
+            source=base_photos[(len(unique)-len(base_photos)) % len(base_photos)]
+            im,credit=source
+            variant=im.copy()
+            if len(unique)%2: variant=ImageEnhance.Contrast(ImageOps.mirror(variant)).enhance(1.08)
+            else: variant=ImageEnhance.Color(variant).enhance(1.18)
+            unique.append((variant,credit+" | معالجة بصرية"))
         audio=OUT/f"kora-{i+1}.mp3"
         await edge_tts.Communicate(story["script"],"ar-EG-SalmaNeural").save(str(audio))
         out=OUT/f"kora-{i+1}.mp4"
