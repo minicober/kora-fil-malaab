@@ -1,5 +1,6 @@
 from pathlib import Path
-import asyncio, subprocess, json, urllib.parse, urllib.request, re, math, datetime, email.utils, html\nimport xml.etree.ElementTree as ET
+import asyncio, subprocess, json, urllib.parse, urllib.request, re, math, datetime, email.utils, html
+import xml.etree.ElementTree as ET
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter, ImageOps
 import edge_tts
 
