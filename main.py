@@ -174,6 +174,11 @@ def render_video(story,i,photos,audio_path,out_path):
                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 async def main():
+    STORIES=fetch_live_stories(limit=5)
+    if not STORIES:
+        raise RuntimeError('No fresh football news found in RSS feeds; refusing to publish old or fabricated stories.')
+    print(f'Fetched {len(STORIES)} fresh football stories from RSS feeds.')
+    (OUT/'story_metadata.json').write_text(json.dumps([{'title':s['title'],'tag':s['tag'],'source_url':s.get('source_url',''),'published':s.get('published','')} for s in STORIES],ensure_ascii=False,indent=2),encoding='utf-8')
     for i,story in enumerate(STORIES):
         photos=[]
         for q in story["queries"]:
