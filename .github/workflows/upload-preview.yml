@@ -56,7 +56,13 @@ jobs:
           else: chosen=files
           for f in chosen:
             story_no=int(os.path.basename(f).split("-")[1].split(".")[0])-1
-            body={"snippet":{"title":titles[story_no],"description":"أخبار وتحليل كرة القدم من قناة كورة في الملعب. #كرة_القدم #shorts","categoryId":"17","tags":["كورة في الملعب","كرة القدم","أخبار كرة القدم","shorts"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
+            video_title="أخبار كرة القدم اليوم | "+titles[story_no]
+            description=(f"{video_title}\\n\\n"
+              "تابع أحدث أخبار كرة القدم المصرية والعالمية، نتائج المباريات، ملخصات وأهداف اللقاءات، وتحليل أهم أحداث الساحرة المستديرة على قناة كورة في الملعب.\\n"
+              "نقدم أخبار الأهلي والزمالك والمنتخب المصري وأبرز الدوريات الأوروبية والعالمية حسب الخبر المنشور.\\n\\n"
+              "#أخبار_كرة_القدم #كرة_القدم #الدوري_المصري #ملخص_مباراة #shorts")
+            tags=["كورة في الملعب","أخبار كرة القدم","اخبار كرة القدم اليوم","أخبار الكورة","كرة القدم اليوم","اخبار الرياضة","كرة مصرية","الدوري المصري","الدوري المصري الممتاز","نتائج مباريات","ملخص مباراة","أهداف المباريات","تحليل كرة القدم","أخبار الأهلي","أخبار الزمالك","المنتخب المصري","كرة القدم العالمية","الدوري الإنجليزي","دوري أبطال أوروبا","انتقالات اللاعبين","football news","soccer news","football highlights","match highlights","Kora Fil Malaab","shorts"]
+            body={"snippet":{"title":video_title,"description":description,"categoryId":"17","tags":tags},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
             r=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(f,mimetype="video/mp4",resumable=True)).execute()
             print("PUBLIC VIDEO:", "https://youtu.be/"+r["id"])
           PY
