@@ -126,7 +126,8 @@ async def main():
                 unique.append(item)
             if len(unique)==3: break
         if not unique:
-            raise RuntimeError(f"No authentic photo found for story: {story['title']}. Stop publishing rather than use a fake illustration.")
+            print(f"SKIP story {i+1}: no authentic photo found for: {story['title']}. Continue with other stories.")
+            continue
         # Build three cinematic visual beats from real photo assets only.
         base_photos=list(unique)
         while len(unique)<3:
