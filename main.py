@@ -1,5 +1,5 @@
 from pathlib import Path
-import asyncio, subprocess, json, urllib.parse, urllib.request, re, math
+import asyncio, subprocess, json, urllib.parse, urllib.request, re, math, datetime, email.utils, html\nimport xml.etree.ElementTree as ET
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter, ImageOps
 import edge_tts
 
@@ -7,13 +7,72 @@ OUT=Path("output"); OUT.mkdir(exist_ok=True)
 FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 W,H=1080,1920
 # Each story contains three visual search angles to avoid reusing one still frame.
-STORIES=[
- {"title":"المصري يمطر شباك الجونة بخماسية","tag":"الدوري المصري","script":"في واحدة من أقوى مباريات الجولة، المصري البورسعيدي يفوز على الجونة بخمسة أهداف مقابل هدفين. علي سليمان تألق وسجل هدفين، والمصري استغل المساحات بشكل ممتاز. في المقابل، استقبال خمسة أهداف يطرح علامات استفهام حول تنظيم دفاع الجونة. هل يقدر الفريق يعالج الأخطاء في المباراة القادمة؟","queries":["Al Masry SC football team players","El Gouna FC football team","Port Said football stadium match"]},
- {"title":"الزمالك يحسمها أمام طلائع الجيش","tag":"الدوري المصري","script":"الزمالك يخرج بثلاث نقاط مهمة بعد الفوز على طلائع الجيش بهدف دون رد. عدي الدباغ سجل هدف المباراة من ركلة جزاء. المباراة شهدت صراعًا تكتيكيًا، والزمالك نجح في الحفاظ على تقدمه حتى النهاية. الانتصار مهم، لكن الفريق ما زال مطالبًا بتحسين الفاعلية الهجومية وصناعة فرص أكثر.","queries":["Zamalek SC football players","Talaea El Gaish football club","Zamalek supporters stadium"]},
- {"title":"لاتسيو يتفوق على إنتر في قمة إيطالية","tag":"كرة عالمية","script":"لاتسيو يحقق فوزًا مهمًا على إنتر بهدفين مقابل هدف في مواجهة قوية بالسوبر الإيطالي. لاتسيو عرف يستغل الفرص، بينما إنتر لم ينجح في العودة رغم محاولاته. النتيجة تفتح باب النقاش حول اختيارات المدربين وإدارة اللحظات الحاسمة في المباريات الكبيرة.","queries":["SS Lazio football team","Inter Milan football team","Italian football stadium night match"]},
- {"title":"النصر يتفوق على الأهلي بثلاثية","tag":"السوبر السعودي","script":"النصر يحسم المواجهة أمام الأهلي بثلاثة أهداف مقابل هدف. الفريق ظهر بفاعلية هجومية كبيرة واستغل الفرص المتاحة، بينما الأهلي واجه صعوبة في إيقاف الهجمات. فوز يمنح النصر دفعة قوية، ويترك أمام الأهلي أسئلة مهمة قبل المواجهات القادمة.","queries":["Al Nassr FC football team","Al Ahli Saudi football team","Saudi football stadium match"]},
- {"title":"جالاتا سراي يكتسح بسباعية","tag":"كرة عالمية","script":"جالاتا سراي يحقق فوزًا عريضًا بسبعة أهداف دون رد على موش سبور. النتيجة تعكس الفارق الهجومي الكبير في المباراة، وتمنح جالاتا سراي دفعة معنوية. لكن الأهم الآن هو استمرار الأداء القوي أمام منافسين أقوى في المراحل المقبلة.","queries":["Galatasaray football team","Galatasaray fans stadium","Turkish football stadium match"]}
+# Live news fetched from Google News RSS (Egypt-focused plus international football).
+NEWS_SEARCHES=[
+    ('الدوري المصري كرة القدم OR الأهلي OR الزمالك','الدوري المصري'),
+    ('أخبار كرة القدم مصر اليوم','كرة مصرية'),
+    ('كرة القدم العالمية اليوم','كرة عالمية'),
+    ('انتقالات كرة القدم اليوم','انتقالات اللاعبين'),
 ]
+TEAM_IMAGE_TERMS={
+    'الأهلي':'Al Ahly SC football','الاهلي':'Al Ahly SC football',
+    'الزمالك':'Zamalek SC football','المصري':'Al Masry SC football',
+    'بيراميدز':'Pyramids FC football','سيراميكا':'Ceramica Cleopatra football',
+    'الإسماعيلي':'Ismaily SC football','الاتحاد السكندري':'Al Ittihad Alexandria football',
+    'ليفربول':'Liverpool FC football','محمد صلاح':'Mohamed Salah Liverpool football',
+    'ريال مدريد':'Real Madrid football','برشلونة':'FC Barcelona football',
+    'مانشستر سيتي':'Manchester City football','مانشستر يونايتد':'Manchester United football',
+    'أرسنال':'Arsenal FC football','تشيلسي':'Chelsea FC football',
+    'إنتر':'Inter Milan football','لاتسيو':'SS Lazio football',
+    'النصر':'Al Nassr FC football','الهلال':'Al Hilal Saudi football',
+    'جالاتا سراي':'Galatasaray football',
+}
+def fetch_live_stories(limit=5):
+    stories=[]; seen=set()
+    for query,tag in NEWS_SEARCHES:
+        rss_q=query+' when:3d'
+        url='https://news.google.com/rss/search?'+urllib.parse.urlencode({
+            'q':rss_q,'hl':'ar','gl':'EG','ceid':'EG:ar'})
+        try:
+            req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 KoraFilMalaab/1.0'})
+            root=ET.fromstring(urllib.request.urlopen(req,timeout=25).read())
+            for item in root.findall('.//item'):
+                raw_title=(item.findtext('title') or '').strip()
+                raw_desc=(item.findtext('description') or '').strip()
+                link=(item.findtext('link') or '').strip()
+                pub=(item.findtext('pubDate') or '').strip()
+                if not raw_title or raw_title in seen: continue
+                try:
+                    published=email.utils.parsedate_to_datetime(pub)
+                    if (datetime.datetime.now(datetime.timezone.utc)-published.astimezone(datetime.timezone.utc)).total_seconds()>72*3600: continue
+                except Exception: pass
+                title=html.unescape(re.sub(r'<[^>]+>','',raw_title))
+                # Remove Google News publisher suffix from headline.
+                title=re.sub(r'\s+-\s+[^-]{2,80}$','',title).strip()
+                desc=html.unescape(re.sub(r'<[^>]+>',' ',raw_desc))
+                desc=re.sub(r'\s+',' ',desc).strip()
+                if len(title)<12: continue
+                seen.add(raw_title)
+                image_terms=[]
+                for ar,en in TEAM_IMAGE_TERMS.items():
+                    if ar in title or ar in desc:
+                        image_terms.append(en)
+                if not image_terms:
+                    image_terms=[title+' football match photo','football stadium match photo']
+                # Narration uses only the RSS headline and publisher description;
+                # it avoids making up scores, players, or match details.
+                script='أبرز أخبار كرة القدم. '+title+'. '
+                if desc and len(desc)>35:
+                    clean_desc=desc[:430].rstrip(' .،')
+                    script+='وبحسب تفاصيل الخبر المنشور، '+clean_desc+'. '
+                script+='تابعونا على قناة كورة في الملعب لمتابعة آخر أخبار الكرة المصرية والعالمية.'
+                stories.append({'title':title,'tag':tag,'script':script,
+                    'queries':image_terms[:3],'source_url':link,'published':pub})
+                if len(stories)>=limit: return stories
+        except Exception as e:
+            print('RSS fetch failed for',query,':',e)
+    return stories
+
 
 def font(n): return ImageFont.truetype(FONT,n)
 
