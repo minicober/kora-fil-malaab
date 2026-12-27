@@ -405,4 +405,6 @@ async def main():
         else:
             print("No reusable match footage found; authentic photos will be used.")
         print(f"Created moving video {out} with {len(unique)} photo scenes; real footage={bool(video_clip)}")
+        # Publish only one successful, authentic-photo story per workflow run.
+        break
 if __name__=="__main__": asyncio.run(main())
