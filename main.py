@@ -32,52 +32,73 @@ TEAM_IMAGE_TERMS={
 }
 def fetch_live_stories(limit=5):
     stories=[]; seen=set()
+
+    def add_items(root, tag):
+        for item in root.findall('.//item'):
+            raw_title=(item.findtext('title') or '').strip()
+            raw_desc=(item.findtext('description') or '').strip()
+            link=(item.findtext('link') or '').strip()
+            pub=(item.findtext('pubDate') or '').strip()
+            if not raw_title or raw_title in seen: continue
+            try:
+                published=email.utils.parsedate_to_datetime(pub)
+                age=(datetime.datetime.now(datetime.timezone.utc)-published.astimezone(datetime.timezone.utc)).total_seconds()
+                if age>72*3600: continue
+            except Exception: pass
+            title=html.unescape(re.sub(r'<[^>]+>','',raw_title))
+            title=re.sub(r'\\s+-\\s+[^-]{2,80}$','',title).strip()
+            desc=html.unescape(re.sub(r'<[^>]+>',' ',raw_desc))
+            desc=re.sub(r'\\s+',' ',desc).strip()
+            if len(title)<12: continue
+            seen.add(raw_title)
+            image_terms=[]
+            for ar,en in TEAM_IMAGE_TERMS.items():
+                if ar in title or ar in desc: image_terms.append(en)
+            if not image_terms: image_terms=[title+' football match photo','football stadium match photo']
+            script='إليكم أبرز أخبار كرة القدم. '+title+'. '
+            if desc and len(desc)>35:
+                clean_desc=desc[:650].rstrip(' .،')
+                script+='ووفقًا للتفاصيل المنشورة، '+clean_desc+'. '
+            script+='نؤكد أن هذا الملخص يعتمد على ما ورد في التقرير، دون إضافة نتائج أو تصريحات غير منشورة. '
+            script+='وسنوافيكم بأي تطورات جديدة فور ظهور معلومات موثوقة. '
+            script+='تابعوا كورة في الملعب لأهم أخبار الكرة المصرية والعالمية، واكتبوا رأيكم في التعليقات.'
+            stories.append({'title':title,'tag':tag,'script':script,
+                'queries':image_terms[:3],'source_url':link,'published':pub})
+            if len(stories)>=limit: return True
+        return False
+
+    # Google News RSS first, with short retries for intermittent 503/429 responses.
     for query,tag in NEWS_SEARCHES:
         rss_q=query+' when:3d'
         url='https://news.google.com/rss/search?'+urllib.parse.urlencode({
             'q':rss_q,'hl':'ar','gl':'EG','ceid':'EG:ar'})
-        try:
-            req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 KoraFilMalaab/1.0'})
-            root=ET.fromstring(urllib.request.urlopen(req,timeout=25).read())
-            for item in root.findall('.//item'):
-                raw_title=(item.findtext('title') or '').strip()
-                raw_desc=(item.findtext('description') or '').strip()
-                link=(item.findtext('link') or '').strip()
-                pub=(item.findtext('pubDate') or '').strip()
-                if not raw_title or raw_title in seen: continue
-                try:
-                    published=email.utils.parsedate_to_datetime(pub)
-                    if (datetime.datetime.now(datetime.timezone.utc)-published.astimezone(datetime.timezone.utc)).total_seconds()>72*3600: continue
-                except Exception: pass
-                title=html.unescape(re.sub(r'<[^>]+>','',raw_title))
-                # Remove Google News publisher suffix from headline.
-                title=re.sub(r'\s+-\s+[^-]{2,80}$','',title).strip()
-                desc=html.unescape(re.sub(r'<[^>]+>',' ',raw_desc))
-                desc=re.sub(r'\s+',' ',desc).strip()
-                if len(title)<12: continue
-                seen.add(raw_title)
-                image_terms=[]
-                for ar,en in TEAM_IMAGE_TERMS.items():
-                    if ar in title or ar in desc:
-                        image_terms.append(en)
-                if not image_terms:
-                    image_terms=[title+' football match photo','football stadium match photo']
-                # Narration uses only the RSS headline and publisher description;
-                # it avoids making up scores, players, or match details.
-                script='إليكم أبرز أخبار كرة القدم. '+title+'. '
-                if desc and len(desc)>35:
-                    clean_desc=desc[:650].rstrip(' .،')
-                    script+='ووفقًا للتفاصيل المنشورة، '+clean_desc+'. '
-                script+='نؤكد أن هذا الملخص يعتمد على ما ورد في التقرير، دون إضافة نتائج أو تصريحات غير منشورة. '
-                script+='وسنوافيكم بأي تطورات جديدة فور ظهور معلومات موثوقة. '
-                script+='تابعوا كورة في الملعب لأهم أخبار الكرة المصرية والعالمية، واكتبوا رأيكم في التعليقات.'
-                stories.append({'title':title,'tag':tag,'script':script,
-                    'queries':image_terms[:3],'source_url':link,'published':pub})
-                if len(stories)>=limit: return stories
-        except Exception as e:
-            print('RSS fetch failed for',query,':',e)
-    return stories
+        for attempt in range(3):
+            try:
+                req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'})
+                root=ET.fromstring(urllib.request.urlopen(req,timeout=20).read())
+                if add_items(root,tag): return stories
+                break
+            except Exception as e:
+                print('Google News RSS attempt',attempt+1,'failed for',query,':',e)
+                if attempt<2:
+                    import time
+                    time.sleep(3*(attempt+1))
 
+    # Independent publisher RSS feeds are the fallback if Google News is unavailable.
+    fallback_feeds=[
+        ('https://feeds.bbci.co.uk/sport/football/rss.xml','كرة عالمية - BBC'),
+        ('https://www.espn.com/espn/rss/soccer/news','كرة عالمية - ESPN'),
+        ('https://www.skysports.com/rss/12040','كرة عالمية - Sky Sports'),
+    ]
+    for feed_url,tag in fallback_feeds:
+        try:
+            req=urllib.request.Request(feed_url,headers={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'})
+            root=ET.fromstring(urllib.request.urlopen(req,timeout=20).read())
+            if add_items(root,tag): return stories
+            print('Fallback RSS feed yielded no fresh items:',feed_url)
+        except Exception as e:
+            print('Fallback RSS fetch failed for',feed_url,':',e)
+    return stories
 
 def font(n): return ImageFont.truetype(FONT,n)
 
