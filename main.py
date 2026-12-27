@@ -355,3 +355,5 @@ async def main():
             print("No reusable match footage found; authentic photos will be used.")
         print(f"Created moving video {out} with {len(unique)} photo scenes; real footage={bool(video_clip)}")
 if __name__=="__main__": asyncio.run(main())
+
+# Syntax fix for publisher-image metadata regex committed; this comment triggers a fresh Actions validation run.
