@@ -224,7 +224,10 @@ def render_video(story,i,photos,audio_path,out_path,video_clip=None):
     # Keep the three authentic photo scenes moving for the complete narrated report.
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio_path)],capture_output=True,text=True,check=True)
     audio_seconds=max(90.0,float(probe.stdout.strip()))
-    scene_seconds=audio_seconds/3.0
+    clip_seconds=0.0
+    if video_clip and Path(video_clip['path']).exists():
+        clip_seconds=min(12.0,max(4.0,audio_seconds/5.0))
+    scene_seconds=max(1.0,(audio_seconds-clip_seconds)/3.0)
     for j in range(3):
         if j<len(photos): im,credit=photos[j]
         else: im,credit=fallback_scene(i,j)
