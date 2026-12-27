@@ -90,6 +90,25 @@ def fetch_live_stories(limit=5):
 
 def font(n): return ImageFont.truetype(FONT,n)
 
+def commons_open(url, timeout=25):
+    """Polite sequential Commons request with Retry-After and exponential backoff."""
+    headers={"User-Agent":"KoraFilMalaabBot/1.1 (https://github.com/minicober/kora-fil-malaab)",
+             "Api-User-Agent":"KoraFilMalaabBot/1.1 (https://github.com/minicober/kora-fil-malaab)",
+             "Referer":"https://github.com/minicober/kora-fil-malaab"}
+    for attempt in range(5):
+        req=urllib.request.Request(url,headers=headers)
+        try:
+            return urllib.request.urlopen(req,timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429,503) or attempt==4: raise
+            wait=e.headers.get("Retry-After")
+            try: delay=max(5,int(wait)) if wait else 10*(2**attempt)
+            except Exception: delay=10*(2**attempt)
+            print(f"Commons throttled ({e.code}); waiting {delay}s before retry {attempt+1}/4.")
+            import time
+            time.sleep(min(delay,90))
+    raise RuntimeError("Commons request retries exhausted")
+
 def fetch_commons_images(query, prefix, limit=3):
     found=[]
     try:
