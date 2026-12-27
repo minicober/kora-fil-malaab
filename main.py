@@ -119,9 +119,9 @@ def fetch_article_image(article_url, prefix):
         page=urllib.request.urlopen(req,timeout=18).read(2_000_000).decode("utf-8","ignore")
         candidates=[]
         for pattern in [
-            r'<meta[^>]+property=["\\']og:image["\\'][^>]+content=["\\']([^"\\']+)["\\']',
-            r'<meta[^>]+content=["\\']([^"\\']+)["\\'][^>]+property=["\\']og:image["\\']',
-            r'<meta[^>]+name=["\\']twitter:image["\\'][^>]+content=["\\']([^"\\']+)["\\']',
+            r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"',
+            r'<meta[^>]+content="([^"]+)"[^>]+property="og:image"',
+            r'<meta[^>]+name="twitter:image"[^>]+content="([^"]+)"',
         ]:
             candidates.extend(re.findall(pattern,page,re.I))
         for url in candidates:
