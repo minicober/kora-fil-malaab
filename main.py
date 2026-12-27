@@ -116,8 +116,8 @@ def fetch_commons_images(query, prefix, limit=3):
         params={"action":"query","format":"json","list":"search","srnamespace":6,
                 "srsearch":query+" filetype:bitmap","srlimit":24}
         url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(params)
-        req=urllib.request.Request(url,headers={"User-Agent":"KoraFilMalaabBot/1.0 (sports video project)"})
-        data=json.loads(urllib.request.urlopen(req,timeout=25).read().decode())
+        req=urllib.request.Request(url,headers={"User-Agent":"KoraFilMalaabBot/1.1 (https://github.com/minicober/kora-fil-malaab)"})
+        data=json.loads(commons_open(url,timeout=25).read().decode())
         hits=data.get("query",{}).get("search",[])
         titles=[hit.get("title") for hit in hits if hit.get("title")]
         if not titles: return found
@@ -125,16 +125,16 @@ def fetch_commons_images(query, prefix, limit=3):
                      "iiprop":"url|extmetadata","iiurlwidth":1600,
                      "titles":"|".join(titles[:24])}
         info_url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(info_params)
-        info_req=urllib.request.Request(info_url,headers={"User-Agent":"KoraFilMalaabBot/1.0"})
-        info_data=json.loads(urllib.request.urlopen(info_req,timeout=25).read().decode())
+        info_req=urllib.request.Request(info_url,headers={"User-Agent":"KoraFilMalaabBot/1.1 (https://github.com/minicober/kora-fil-malaab)"})
+        info_data=json.loads(commons_open(info_url,timeout=25).read().decode())
         pages=list(info_data.get("query",{}).get("pages",{}).values())
         for page in pages:
             info=page.get("imageinfo",[{}])[0]
             u=info.get("thumburl") or info.get("url")
             if not u or u.lower().endswith(".svg"): continue
             try:
-                rq=urllib.request.Request(u,headers={"User-Agent":"KoraFilMalaabBot/1.0"})
-                raw=urllib.request.urlopen(rq,timeout=20).read()
+                rq=urllib.request.Request(u,headers={"User-Agent":"KoraFilMalaabBot/1.1 (https://github.com/minicober/kora-fil-malaab)"})
+                raw=commons_open(u,timeout=20).read()
                 p=OUT/f"{prefix}-{len(found)+1}.jpg"; p.write_bytes(raw)
                 im=Image.open(p).convert("RGB")
                 if im.width<500 or im.height<300: continue
@@ -287,13 +287,12 @@ async def main():
     (OUT/'story_metadata.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
     for i,story in enumerate(STORIES):
         photos=[]
-        video_clip=fetch_commons_video(story["queries"][0] if story["queries"] else "football match",
-                                       f"src-{i+1}")
-        if video_clip:
-            metadata[i].update({'video_credit':video_clip['credit'],'video_license':video_clip['license'],'video_source_url':video_clip['url']})
-            (OUT/'story_metadata.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
-        for q in story["queries"]:
-            photos.extend(fetch_commons_images(q,f"src-{i+1}",limit=1))
+        # One broader Commons lookup per story avoids burst traffic and 429 throttling.
+        query=story["queries"][0] if story["queries"] else "association football"
+        photos.extend(fetch_commons_images(query,f"src-{i+1}",limit=3))
+        # Prioritize reliable photo-based production; Commons video search is
+        # disabled here because repeated API calls were throttling image retrieval.
+        video_clip=None
         # De-duplicate visual content and guarantee three scene assets.
         unique=[]
         for item in photos:
