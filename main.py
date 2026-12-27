@@ -306,13 +306,15 @@ async def main():
     (OUT/'story_metadata.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
     for i,story in enumerate(STORIES):
         photos=[]
-        # One broader Commons lookup per story avoids burst traffic and 429 throttling.
-        query=story["queries"][0] if story["queries"] else "association football"
-        photos.extend(fetch_commons_images(query,f"src-{i+1}",limit=3))
-        # When Commons throttles or has no matching photos, retrieve the story's
-        # publisher-hosted hero image as a second independent image source.
-        if len(photos)<1:
-            photos.extend(fetch_article_image(story.get("source_url",""),f"publisher-{i+1}"))
+        # Prioritize the news publisher's own article hero photo so the visuals
+        # match the exact story, rather than a broad team-search result.
+        photos.extend(fetch_article_image(story.get("source_url",""),f"publisher-{i+1}"))
+        # Use properly attributed Wikimedia Commons photos as additional authentic
+        # visuals when the publisher page does not expose enough usable images.
+        if len(photos)<3:
+            query=story["queries"][0] if story["queries"] else "association football"
+            commons_photos=fetch_commons_images(query,f"src-{i+1}",limit=3-len(photos))
+            photos.extend(commons_photos)
         # Prioritize reliable photo-based production; Commons video search is
         # disabled here because repeated API calls were throttling image retrieval.
         video_clip=None
