@@ -10,10 +10,12 @@ W,H=1080,1920
 # Each story contains three visual search angles to avoid reusing one still frame.
 # Live news fetched from Google News RSS (Egypt-focused plus international football).
 NEWS_SEARCHES=[
-    ('الدوري المصري كرة القدم OR الأهلي OR الزمالك','الدوري المصري'),
-    ('أخبار كرة القدم مصر اليوم','كرة مصرية'),
-    ('كرة القدم العالمية اليوم','كرة عالمية'),
-    ('انتقالات كرة القدم اليوم','انتقالات اللاعبين'),
+    ('الدوري المصري كرة القدم OR الأهلي OR الزمالك site:filgoal.com','الدوري المصري'),
+    ('أخبار كرة القدم مصر اليوم site:kingfut.com OR site:filgoal.com OR site:يلا كورة','كرة مصرية'),
+    ('كرة القدم العالمية اليوم site:bbc.com/sport OR site:skysports.com OR site:espn.com/soccer','كرة عالمية'),
+    ('انتقالات كرة القدم اليوم site:goal.com OR site:theguardian.com/football','انتقالات اللاعبين'),
+    ('أخبار الأهلي والزمالك وبيراميدز اليوم','أخبار الأندية'),
+    ('كرة القدم اليوم أخبار عاجلة','أخبار عاجلة'),
 ]
 TEAM_IMAGE_TERMS={
     'الأهلي':'Al Ahly SC football','الاهلي':'Al Ahly SC football',
@@ -108,6 +110,34 @@ def commons_open(url, timeout=25):
             import time
             time.sleep(min(delay,90))
     raise RuntimeError("Commons request retries exhausted")
+
+def fetch_article_image(article_url, prefix):
+    """Try to retrieve the publisher's own article hero image (Open Graph/Twitter metadata)."""
+    if not article_url: return []
+    try:
+        req=urllib.request.Request(article_url,headers={"User-Agent":"Mozilla/5.0 (compatible; KoraFilMalaabBot/1.2)"})
+        page=urllib.request.urlopen(req,timeout=18).read(2_000_000).decode("utf-8","ignore")
+        candidates=[]
+        for pattern in [
+            r'<meta[^>]+property=["\\']og:image["\\'][^>]+content=["\\']([^"\\']+)["\\']',
+            r'<meta[^>]+content=["\\']([^"\\']+)["\\'][^>]+property=["\\']og:image["\\']',
+            r'<meta[^>]+name=["\\']twitter:image["\\'][^>]+content=["\\']([^"\\']+)["\\']',
+        ]:
+            candidates.extend(re.findall(pattern,page,re.I))
+        for url in candidates:
+            url=html.unescape(urllib.parse.urljoin(article_url,url.strip()))
+            if not url.startswith("https://"): continue
+            try:
+                rq=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; KoraFilMalaabBot/1.2)"})
+                raw=urllib.request.urlopen(rq,timeout=18).read(8_000_000)
+                path=OUT/f"{prefix}-publisher.jpg"; path.write_bytes(raw)
+                im=Image.open(path).convert("RGB")
+                if im.width>=500 and im.height>=300:
+                    print("Publisher article image retrieved:",urllib.parse.urlparse(article_url).netloc)
+                    return [(im,urllib.parse.urlparse(article_url).netloc+" (publisher image)")]
+            except Exception as e: print("Publisher image download failed:",e)
+    except Exception as e: print("Article image metadata failed:",e)
+    return []
 
 def fetch_commons_images(query, prefix, limit=3):
     found=[]
@@ -290,6 +320,10 @@ async def main():
         # One broader Commons lookup per story avoids burst traffic and 429 throttling.
         query=story["queries"][0] if story["queries"] else "association football"
         photos.extend(fetch_commons_images(query,f"src-{i+1}",limit=3))
+        # When Commons throttles or has no matching photos, retrieve the story's
+        # publisher-hosted hero image as a second independent image source.
+        if len(photos)<1:
+            photos.extend(fetch_article_image(story.get("source_url",""),f"publisher-{i+1}"))
         # Prioritize reliable photo-based production; Commons video search is
         # disabled here because repeated API calls were throttling image retrieval.
         video_clip=None
