@@ -64,24 +64,13 @@ def fetch_live_stories(limit=5):
                     image_terms=[title+' football match photo','football stadium match photo']
                 # Narration uses only the RSS headline and publisher description;
                 # it avoids making up scores, players, or match details.
-                script='أبرز أخبار كرة القدم. '+title+'. '
+                script='إليكم أبرز أخبار كرة القدم. '+title+'. '
                 if desc and len(desc)>35:
-                    clean_desc=desc[:430].rstrip(' .،')
-                    script+='وبحسب تفاصيل الخبر المنشور، '+clean_desc+'. '
-                # Expand the narration with careful, source-bound context; no invented scores or quotes.
-                script+='\n\nخلينا نوضح الخبر بهدوء. العنوان والتفاصيل المنشورة هما أساس هذا الملخص، ومن المهم نفرق بين المعلومة المؤكدة وأي توقعات أو آراء. '
-                script+='التفاصيل المتاحة حتى الآن بتساعدنا نفهم موضوع الخبر، لكنها لا تعني إضافة نتيجة أو تصريح أو معلومة غير واردة في المصدر. '
-                script+='وفي متابعة أخبار كرة القدم، تظل تحديثات الأندية والمباريات قابلة للتغير مع صدور معلومات جديدة. '
-                script+='لذلك بنعرض لكم ما ورد في التقرير كما هو، ونركز على النقاط الأساسية الواضحة في النص المنشور. '
-                script+='وبالنسبة لجمهور الكرة المصرية والعالمية، متابعة المصدر وتوقيت نشر الخبر أمر مهم لفهم آخر المستجدات. '
-                script+='نكرر النقطة الرئيسية: '+title+'. '
-                if desc and len(desc)>35:
-                    script+='ومن تفاصيل الخبر المنشورة: '+clean_desc+'. '
-                else:
-                    script+='التقرير يتناول هذا الموضوع الكروي، والمعلومات الإضافية لم ترد في النص المتاح. '
-                script+='لو ظهر تحديث رسمي جديد، فالتفاصيل قد تتضح بصورة أكبر. لا نعتمد هنا على تخمينات بشأن النتيجة أو التشكيل أو قرارات الأجهزة الفنية. '
-                script+='هدفنا تقديم ملخص واضح ومباشر يساعد المشاهد على متابعة الموضوع، مع الالتزام بالمعلومات المنشورة وعدم اختلاق تفاصيل. '
-                script+='تابعونا على قناة كورة في الملعب لمتابعة آخر أخبار الكرة المصرية والعالمية، واكتبوا رأيكم في التعليقات.'
+                    clean_desc=desc[:650].rstrip(' .،')
+                    script+='ووفقًا للتفاصيل المنشورة، '+clean_desc+'. '
+                script+='نؤكد أن هذا الملخص يعتمد على ما ورد في التقرير، دون إضافة نتائج أو تصريحات غير منشورة. '
+                script+='وسنوافيكم بأي تطورات جديدة فور ظهور معلومات موثوقة. '
+                script+='تابعوا كورة في الملعب لأهم أخبار الكرة المصرية والعالمية، واكتبوا رأيكم في التعليقات.'
                 stories.append({'title':title,'tag':tag,'script':script,
                     'queries':image_terms[:3],'source_url':link,'published':pub})
                 if len(stories)>=limit: return stories
