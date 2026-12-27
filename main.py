@@ -72,7 +72,7 @@ def fetch_live_stories(limit=5):
                     candidate=node.attrib.get('url') or node.attrib.get('href')
                     if candidate and candidate.startswith('https://'):
                         image_urls.append(candidate)
-            image_urls.extend(re.findall(r"<img[^>]+src=['\\"]([^'\\"]+)['\\"]",raw_desc,re.I))
+            image_urls.extend(re.findall(r"""<img[^>]+src=["']([^"']+)["']""",raw_desc,re.I))
             image_urls=[html.unescape(u) for u in image_urls if u.startswith('https://')]
             stories.append({'title':title,'tag':tag,'script':script,
                 'queries':image_terms[:3],'source_url':link,'published':pub,'image_urls':image_urls[:4]})
