@@ -45,8 +45,15 @@ def fetch_live_stories(limit=5):
                 age=(datetime.datetime.now(datetime.timezone.utc)-published.astimezone(datetime.timezone.utc)).total_seconds()
                 if age>72*3600: continue
             except Exception: pass
-            title=html.unescape(re.sub(r'<[^>]+>','',raw_title))
-            title=re.sub(r'\\s+-\\s+[^-]{2,80}
+            title=html.unescape(re.sub(r'<[^>]+>','',raw_title)).strip()
+            desc=html.unescape(re.sub(r'<[^>]+>',' ',raw_desc))
+            desc=re.sub(r'\s+',' ',desc).strip()
+            if len(title)<12: continue
+            combined=(title+' '+desc).lower()
+            # Avoid unrelated sports in search results.
+            if any(term in combined for term in ['كرة الطائرة','الطائرة','كرة السلة','كرة اليد','تنس الطاولة','volleyball','basketball','handball']): continue
+            if not any(term in combined for term in ['كرة القدم','الأهلي','الاهلي','الزمالك','بيراميدز','ليفربول','ريال مدريد','برشلونة','مانشستر','محمد صلاح','انتقالات','football','soccer','الدوري','مباراة','لاعب','مدرب','كأس']): continue
+            seen.add(raw_title)
             image_terms=[]
             for ar,en in TEAM_IMAGE_TERMS.items():
                 if ar in title or ar in desc: image_terms.append(en)
@@ -63,7 +70,7 @@ def fetch_live_stories(limit=5):
             if len(stories)>=limit: return True
         return False
 
-    # Google News RSS first, with short retries for intermittent 503/429 responses.
+    # Google News RSS first, with retries for intermittent service failures.
     for query,tag in NEWS_SEARCHES:
         rss_q=query+' when:3d'
         url='https://news.google.com/rss/search?'+urllib.parse.urlencode({
@@ -80,7 +87,7 @@ def fetch_live_stories(limit=5):
                     import time
                     time.sleep(3*(attempt+1))
 
-    # Independent publisher RSS feeds are the fallback if Google News is unavailable.
+    # Direct publisher RSS fallback.
     fallback_feeds=[
         ('https://feeds.bbci.co.uk/sport/football/rss.xml','كرة عالمية - BBC'),
         ('https://www.espn.com/espn/rss/soccer/news','كرة عالمية - ESPN'),
