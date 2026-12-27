@@ -261,11 +261,15 @@ async def main():
     if not STORIES:
         raise RuntimeError('No fresh football news found in RSS feeds; refusing to publish old or fabricated stories.')
     print(f'Fetched {len(STORIES)} fresh football stories from RSS feeds.')
-    (OUT/'story_metadata.json').write_text(json.dumps([{'title':s['title'],'tag':s['tag'],'source_url':s.get('source_url',''),'published':s.get('published','')} for s in STORIES],ensure_ascii=False,indent=2),encoding='utf-8')
+    metadata=[{'title':s['title'],'tag':s['tag'],'source_url':s.get('source_url',''),'published':s.get('published','')} for s in STORIES]
+    (OUT/'story_metadata.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
     for i,story in enumerate(STORIES):
         photos=[]
         video_clip=fetch_commons_video(story["queries"][0] if story["queries"] else "football match",
                                        f"src-{i+1}")
+        if video_clip:
+            metadata[i].update({'video_credit':video_clip['credit'],'video_license':video_clip['license'],'video_source_url':video_clip['url']})
+            (OUT/'story_metadata.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
         for q in story["queries"]:
             photos.extend(fetch_commons_images(q,f"src-{i+1}",limit=1))
         # De-duplicate visual content and guarantee three scene assets.
@@ -289,6 +293,10 @@ async def main():
         audio=OUT/f"kora-{i+1}.mp3"
         await edge_tts.Communicate(story["script"],"ar-EG-SalmaNeural").save(str(audio))
         out=OUT/f"kora-{i+1}.mp4"
-        render_video(story,i,unique,audio,out)
-        print(f"Created moving video {out} with {len(unique)} visual scenes")
+        render_video(story,i,unique,audio,out,video_clip=video_clip)
+        if video_clip:
+            print(f"Added reusable match footage: {video_clip['url']} | {video_clip['license']}")
+        else:
+            print("No reusable match footage found; authentic photos will be used.")
+        print(f"Created moving video {out} with {len(unique)} photo scenes; real footage={bool(video_clip)}")
 if __name__=="__main__": asyncio.run(main())
