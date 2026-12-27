@@ -150,6 +150,14 @@ def make_scene(im, story, idx, total, number, credit):
     d.rounded_rectangle((38,58,1042,276),radius=30,fill=(5,12,25,220),outline=(232,184,72,255),width=3)
     d.text((990,92),"كورة في الملعب",font=font(54),fill=(255,220,145),anchor="ra",direction="rtl",stroke_width=1,stroke_fill=(20,20,20))
     d.text((990,190),story["tag"],font=font(36),fill=(235,240,250),anchor="ra",direction="rtl")
+    # Persistent channel mark: a custom gold football badge rendered on every scene.
+    d.ellipse((82,92,222,232),fill=(8,18,34,255),outline=(232,184,72,255),width=5)
+    d.ellipse((122,132,182,192),outline=(255,220,145,255),width=3)
+    pent=[(152,137),(169,148),(163,168),(141,168),(135,148)]
+    d.polygon(pent,fill=(255,220,145,255))
+    for pt in [(152,137),(169,148),(163,168),(141,168),(135,148)]:
+        d.line((152,162,pt[0],pt[1]),fill=(255,220,145,255),width=3)
+    d.text((990,235),"أخبار • تحليل • الكرة المصرية والعالمية",font=font(24),fill=(190,205,225),anchor="ra",direction="rtl")
     d.rounded_rectangle((38,1280,1042,1808),radius=32,fill=(4,10,22,232),outline=(232,184,72,255),width=3)
     d.rounded_rectangle((38,1280,58,1808),radius=8,fill=(232,184,72,255))
     d.text((990,1350),story["title"],font=font(60),fill="white",anchor="ra",direction="rtl",stroke_width=2,stroke_fill=(0,0,0))
