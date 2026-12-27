@@ -29,7 +29,8 @@ jobs:
           pip install -r requirements.txt google-api-python-client google-auth google-auth-httplib2
       - name: Generate five distinct videos
         run: python main.py
-      - name: Upload five now, or one scheduled Short
+      - name: Upload one scheduled Short only
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -57,7 +58,7 @@ jobs:
             if cron not in slots: raise SystemExit("Unexpected schedule: "+cron)
             wanted=slots[cron]
             chosen=[next((f for f in files if os.path.basename(f)==f"kora-{wanted}.mp4"),files[0])]
-          else: chosen=files
+          else: chosen=[files[0]]
           for f in chosen:
             story_no=int(os.path.basename(f).split("-")[1].split(".")[0])-1
             if story_no<0 or story_no>=len(metadata): raise SystemExit("Video metadata index missing for "+f)
