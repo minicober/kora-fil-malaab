@@ -132,6 +132,57 @@ def fallback_scene(i,j):
     # different crop/mirror treatment if the Commons query returns too few.
     raise RuntimeError("No authentic football photo available; refusing to publish an illustrated-only video")
 
+
+def fetch_commons_video(query, prefix, duration=12):
+    """Download one reusable Wikimedia Commons football video, with license metadata."""
+    allowed={"CC0","Public domain","CC BY","CC BY-SA","CC BY 3.0","CC BY-SA 3.0",
+             "CC BY 4.0","CC BY-SA 4.0","CC BY 2.0","CC BY-SA 2.0"}
+    searches=[query+" filetype:video", "association football match filetype:video"]
+    for search in searches:
+        try:
+            params={"action":"query","format":"json","list":"search","srnamespace":6,
+                    "srsearch":search,"srlimit":30}
+            url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(params)
+            req=urllib.request.Request(url,headers={"User-Agent":"KoraFilMalaabBot/1.0"})
+            data=json.loads(urllib.request.urlopen(req,timeout=25).read().decode())
+            titles=[x.get("title") for x in data.get("query",{}).get("search",[]) if x.get("title")]
+            if not titles: continue
+            ip={"action":"query","format":"json","prop":"imageinfo","iiprop":"url|extmetadata",
+                "titles":"|".join(titles[:30])}
+            iu="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(ip)
+            ir=urllib.request.Request(iu,headers={"User-Agent":"KoraFilMalaabBot/1.0"})
+            pages=json.loads(urllib.request.urlopen(ir,timeout=25).read().decode()).get("query",{}).get("pages",{})
+            for page in pages.values():
+                info=page.get("imageinfo",[{}])[0]
+                source=info.get("url","")
+                if not source.lower().endswith((".mp4",".webm",".ogv",".ogg")): continue
+                meta=info.get("extmetadata",{})
+                license_name=meta.get("LicenseShortName",{}).get("value","")
+                if license_name not in allowed: continue
+                raw=urllib.request.Request(source,headers={"User-Agent":"KoraFilMalaabBot/1.0"})
+                data_bytes=urllib.request.urlopen(raw,timeout=45).read()
+                suffix=Path(urllib.parse.urlparse(source).path).suffix or ".mp4"
+                original=OUT/(prefix+"-source"+suffix); original.write_bytes(data_bytes)
+                output=OUT/(prefix+"-match-clip.mp4")
+                # Normalize to vertical Shorts format and use a short real match segment.
+                probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration",
+                    "-of","default=noprint_wrappers=1:nokey=1",str(original)],
+                    capture_output=True,text=True,check=True)
+                seconds=float(probe.stdout.strip())
+                if seconds<4: continue
+                start=max(0,min(seconds-duration,seconds*0.15))
+                subprocess.run(["ffmpeg","-y","-ss",str(start),"-i",str(original),"-t",str(min(duration,seconds-start)),
+                    "-vf","scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p",
+                    "-an","-c:v","libx264","-preset","veryfast","-crf","23","-movflags","+faststart",str(output)],
+                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                artist=html.unescape(re.sub("<[^>]+>","",meta.get("Artist",{}).get("value","Unknown")))
+                page_url="https://commons.wikimedia.org/wiki/"+urllib.parse.quote(page.get("title","").replace(" ","_"))
+                print("Reusable match video:",page_url,"license:",license_name)
+                return {"path":output,"credit":artist[:120],"license":license_name,"url":page_url}
+        except Exception as e:
+            print("Commons video search failed:",search,e)
+    return None
+
 def crop_cover(im):
     iw,ih=im.size; scale=max(W/iw,H/ih)
     im=im.resize((int(iw*scale),int(ih*scale)),Image.Resampling.LANCZOS)
@@ -168,7 +219,7 @@ def make_scene(im, story, idx, total, number, credit):
     d.text((990,1745),f"حقوق الصورة: {credit}",font=font(18),fill=(220,220,225),anchor="ra",direction="rtl")
     return im.convert("RGB")
 
-def render_video(story,i,photos,audio_path,out_path):
+def render_video(story,i,photos,audio_path,out_path,video_clip=None):
     scene_paths=[]
     # Keep the three authentic photo scenes moving for the complete narrated report.
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio_path)],capture_output=True,text=True,check=True)
@@ -180,6 +231,13 @@ def render_video(story,i,photos,audio_path,out_path):
         frame=make_scene(im,story,j,3,i,credit)
         png=OUT/f"scene-{i+1}-{j+1}.png"; frame.save(png); scene_paths.append(png)
     clips=[]
+    if clip_seconds:
+        match_clip=OUT/f"clip-{i+1}-real-match.mp4"
+        subprocess.run(["ffmpeg","-y","-i",str(video_clip["path"]),"-t",str(clip_seconds),
+            "-vf","scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p",
+            "-an","-c:v","libx264","-preset","veryfast","-crf","22",str(match_clip)],
+            check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        clips.append(match_clip)
     for j,png in enumerate(scene_paths):
         clip=OUT/f"clip-{i+1}-{j+1}.mp4"
         vf=("scale=1200:2134,zoompan=z='min(zoom+0.0009,1.10)':"
@@ -206,6 +264,8 @@ async def main():
     (OUT/'story_metadata.json').write_text(json.dumps([{'title':s['title'],'tag':s['tag'],'source_url':s.get('source_url',''),'published':s.get('published','')} for s in STORIES],ensure_ascii=False,indent=2),encoding='utf-8')
     for i,story in enumerate(STORIES):
         photos=[]
+        video_clip=fetch_commons_video(story["queries"][0] if story["queries"] else "football match",
+                                       f"src-{i+1}")
         for q in story["queries"]:
             photos.extend(fetch_commons_images(q,f"src-{i+1}",limit=1))
         # De-duplicate visual content and guarantee three scene assets.
