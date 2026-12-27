@@ -149,19 +149,22 @@ def make_scene(im, story, idx, total, number, credit):
 
 def render_video(story,i,photos,audio_path,out_path):
     scene_paths=[]
+    # Keep the three authentic photo scenes moving for the complete narrated report.
+    probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio_path)],capture_output=True,text=True,check=True)
+    audio_seconds=max(90.0,float(probe.stdout.strip()))
+    scene_seconds=audio_seconds/3.0
     for j in range(3):
         if j<len(photos): im,credit=photos[j]
         else: im,credit=fallback_scene(i,j)
         frame=make_scene(im,story,j,3,i,credit)
         png=OUT/f"scene-{i+1}-{j+1}.png"; frame.save(png); scene_paths.append(png)
-    # Ken Burns zoom/pan on each visual + short dissolves; not a static slideshow.
     clips=[]
     for j,png in enumerate(scene_paths):
         clip=OUT/f"clip-{i+1}-{j+1}.mp4"
         vf=("scale=1200:2134,zoompan=z='min(zoom+0.0009,1.10)':"
             "x='iw/2-(iw/zoom/2)+sin(on/35)*22':y='ih/2-(ih/zoom/2)':"
-            "d=150:s=1080x1920:fps=30,format=yuv420p")
-        subprocess.run(["ffmpeg","-y","-loop","1","-i",str(png),"-vf",vf,"-t","5",
+            "d=900:s=1080x1920:fps=30,format=yuv420p")
+        subprocess.run(["ffmpeg","-y","-loop","1","-i",str(png),"-vf",vf,"-t",str(scene_seconds),
                         "-an","-c:v","libx264","-preset","veryfast","-crf","22",str(clip)],
                        check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         clips.append(clip)
