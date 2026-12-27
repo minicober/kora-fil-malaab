@@ -65,8 +65,17 @@ def fetch_live_stories(limit=5):
             script+='نؤكد أن هذا الملخص يعتمد على ما ورد في التقرير، دون إضافة نتائج أو تصريحات غير منشورة. '
             script+='وسنوافيكم بأي تطورات جديدة فور ظهور معلومات موثوقة. '
             script+='تابعوا كورة في الملعب لأهم أخبار الكرة المصرية والعالمية، واكتبوا رأيكم في التعليقات.'
+            image_urls=[]
+            for node in list(item):
+                tag_name=node.tag.split('}')[-1].lower()
+                if tag_name in ('thumbnail','content','enclosure'):
+                    candidate=node.attrib.get('url') or node.attrib.get('href')
+                    if candidate and candidate.startswith('https://'):
+                        image_urls.append(candidate)
+            image_urls.extend(re.findall(r'<img[^>]+src=["\\']([^"\\']+)["\\']',raw_desc,re.I))
+            image_urls=[html.unescape(u) for u in image_urls if u.startswith('https://')]
             stories.append({'title':title,'tag':tag,'script':script,
-                'queries':image_terms[:3],'source_url':link,'published':pub})
+                'queries':image_terms[:3],'source_url':link,'published':pub,'image_urls':image_urls[:4]})
             if len(stories)>=limit: return True
         return False
 
@@ -104,6 +113,24 @@ def fetch_live_stories(limit=5):
     return stories
 
 def font(n): return ImageFont.truetype(FONT,n)
+
+def fetch_rss_images(urls, prefix, limit=3):
+    """Download genuine publisher images exposed directly in RSS metadata."""
+    found=[]
+    for url in urls[:6]:
+        try:
+            req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; KoraFilMalaabBot/1.3)"})
+            raw=urllib.request.urlopen(req,timeout=18).read(8_000_000)
+            path=OUT/f"{prefix}-rss-{len(found)+1}.jpg"; path.write_bytes(raw)
+            im=Image.open(path).convert("RGB")
+            if im.width>=500 and im.height>=300:
+                host=urllib.parse.urlparse(url).netloc
+                found.append((im,host+" (RSS publisher image)"))
+                print("RSS publisher image retrieved:",host)
+                if len(found)>=limit: break
+        except Exception as e:
+            print("RSS image download failed:",e)
+    return found
 
 def commons_open(url, timeout=25):
     """Polite sequential Commons request with Retry-After and exponential backoff."""
@@ -331,9 +358,11 @@ async def main():
     (OUT/'story_metadata.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
     for i,story in enumerate(STORIES):
         photos=[]
-        # Prioritize the news publisher's own article hero photo so the visuals
-        # match the exact story, rather than a broad team-search result.
-        photos.extend(fetch_article_image(story.get("source_url",""),f"publisher-{i+1}"))
+        # First use authentic images embedded directly in the news feed.
+        photos.extend(fetch_rss_images(story.get("image_urls",[]),f"publisher-{i+1}",limit=3))
+        # Then try the publisher article's own hero image.
+        if len(photos)<3:
+            photos.extend(fetch_article_image(story.get("source_url",""),f"publisher-{i+1}"))
         # Use properly attributed Wikimedia Commons photos as additional authentic
         # visuals when the publisher page does not expose enough usable images.
         if len(photos)<3:
@@ -341,8 +370,8 @@ async def main():
             # Retry Commons with increasingly broad but still football-specific searches.
             search_terms=[]
             if story["queries"]: search_terms.extend(story["queries"])
-            search_terms.extend([story["title"]+" association football", "association football match players stadium", "football soccer match action"])
-            for query in search_terms:
+            search_terms.extend([story["title"]+" association football", "association football match players stadium"])
+            for query in search_terms[:2]:
                 commons_photos=fetch_commons_images(query,f"src-{i+1}-{len(photos)}",limit=needed-len(photos))
                 photos.extend(commons_photos)
                 if len(photos)>=3: break
