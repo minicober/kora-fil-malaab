@@ -1,14 +1,10 @@
-name: Kora Fil Malaab - Five daily Shorts
+name: Kora Fil Malaab - Two daily Shorts
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
   schedule:
     - cron: "0 8 * * *"
-    - cron: "0 11 * * *"
-    - cron: "0 14 * * *"
-    - cron: "0 17 * * *"
-    - cron: "0 20 * * *"
 permissions:
   contents: read
 concurrency:
@@ -27,7 +23,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           pip install -r requirements.txt google-api-python-client google-auth google-auth-httplib2
-      - name: Generate five distinct videos
+      - name: Generate one authentic video
         run: python main.py
       - name: Upload one scheduled Short only
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -51,14 +47,8 @@ jobs:
           metadata=json.load(open("output/story_metadata.json",encoding="utf-8"))
           files=sorted(glob.glob("output/kora-*.mp4"))
           if not files: raise SystemExit("No videos generated with authentic photos.")
-          # File numbers preserve original story indexes when some stories are skipped.
-          if os.environ["EVENT_NAME"]=="schedule":
-            cron=os.environ["SCHEDULE_CRON"]
-            slots={"0 8 * * *":1,"0 11 * * *":2,"0 14 * * *":3,"0 17 * * *":4,"0 20 * * *":5}
-            if cron not in slots: raise SystemExit("Unexpected schedule: "+cron)
-            wanted=slots[cron]
-            chosen=[next((f for f in files if os.path.basename(f)==f"kora-{wanted}.mp4"),files[0])]
-          else: chosen=[files[0]]
+          # main.py creates at most one video per run.
+          chosen=files[:1]
           for f in chosen:
             story_no=int(os.path.basename(f).split("-")[1].split(".")[0])-1
             if story_no<0 or story_no>=len(metadata): raise SystemExit("Video metadata index missing for "+f)
