@@ -68,7 +68,7 @@ jobs:
             description=(f"{video_title}\\n\\n"
               "ملخص الخبر الكروي المنشور حديثًا، بصوت عربي ومشاهد فوتوغرافية حقيقية.\\n"
               "تابع أخبار الكرة المصرية والعالمية على قناة كورة في الملعب.\\n"
-              +source_line+"\\n\\n"
+              +source_line+(("\\nلقطات المباراة: "+story.get("video_source_url","")+" | الترخيص: "+story.get("video_license","")+" | صاحب العمل: "+story.get("video_credit","")) if story.get("video_source_url") else "")+"\\n\\n"
               "#أخبار_كرة_القدم #كرة_القدم #الدوري_المصري #ملخص_مباراة #shorts")
             tags=["كورة في الملعب","أخبار كرة القدم","اخبار كرة القدم اليوم","أخبار الكورة","كرة القدم اليوم","اخبار الرياضة","كرة مصرية","الدوري المصري","الدوري المصري الممتاز","نتائج مباريات","ملخص مباراة","أهداف المباريات","تحليل كرة القدم","أخبار الأهلي","أخبار الزمالك","المنتخب المصري","كرة القدم العالمية","الدوري الإنجليزي","دوري أبطال أوروبا","انتقالات اللاعبين","football news","soccer news","football highlights","match highlights","Kora Fil Malaab","shorts"]
             body={"snippet":{"title":video_title,"description":description,"categoryId":"17","tags":tags},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
