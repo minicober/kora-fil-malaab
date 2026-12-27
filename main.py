@@ -261,7 +261,7 @@ def render_video(story,i,photos,audio_path,out_path,video_clip=None):
     scene_paths=[]
     # Keep the three authentic photo scenes moving for the complete narrated report.
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio_path)],capture_output=True,text=True,check=True)
-    audio_seconds=max(90.0,float(probe.stdout.strip()))
+    # Match the visual timeline to the narration length; avoid stretching short news audio into silence.\n    audio_seconds=max(1.0,float(probe.stdout.strip()))
     clip_seconds=0.0
     if video_clip and Path(video_clip['path']).exists():
         clip_seconds=min(12.0,max(4.0,audio_seconds/5.0))
@@ -294,7 +294,7 @@ def render_video(story,i,photos,audio_path,out_path,video_clip=None):
     subprocess.run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(listfile),"-c","copy",str(silent)],
                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     subprocess.run(["ffmpeg","-y","-i",str(silent),"-i",str(audio_path),"-map","0:v:0","-map","1:a:0",
-                    "-c:v","copy","-af","apad","-t",str(max(90.0,audio_seconds)),"-c:a","aac","-b:a","160k","-movflags","+faststart",str(out_path)],
+                    "-c:v","copy","-af","apad","-t",str(audio_seconds),"-c:a","aac","-b:a","160k","-movflags","+faststart",str(out_path)],
                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 async def main():
