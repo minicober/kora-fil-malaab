@@ -187,7 +187,7 @@ def render_video(story,i,photos,audio_path,out_path):
     subprocess.run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(listfile),"-c","copy",str(silent)],
                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     subprocess.run(["ffmpeg","-y","-i",str(silent),"-i",str(audio_path),"-map","0:v:0","-map","1:a:0",
-                    "-c:v","copy","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",str(out_path)],
+                    "-c:v","copy","-af","apad","-t",str(max(90.0,audio_seconds)),"-c:a","aac","-b:a","160k","-movflags","+faststart",str(out_path)],
                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 async def main():
