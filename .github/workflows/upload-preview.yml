@@ -4,9 +4,10 @@ on:
   push:
     branches: [main, master]
   schedule:
-    - cron: "0 8 * * *"
-    - cron: "0 13 * * *"
-    - cron: "0 18 * * *"
+    # Avoid GitHub Actions congestion at the top of the hour.
+    - cron: "17 8 * * *"
+    - cron: "17 13 * * *"
+    - cron: "17 18 * * *"
 permissions:
   contents: read
 concurrency:
@@ -49,7 +50,6 @@ jobs:
           metadata=json.load(open("output/story_metadata.json",encoding="utf-8"))
           files=sorted(glob.glob("output/kora-*.mp4"))
           if not files: raise SystemExit("No videos generated with authentic photos.")
-          # main.py creates at most one video per run.
           chosen=files[:1]
           for f in chosen:
             story_no=int(os.path.basename(f).split("-")[1].split(".")[0])-1
