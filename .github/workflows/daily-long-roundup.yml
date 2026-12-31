@@ -46,9 +46,9 @@ jobs:
           titles=[x.get("title","") for x in items[:5] if x.get("title")]
           today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=2))).strftime("%Y-%m-%d")
           title=("نشرة كورة في الملعب | أهم أخبار الكرة المصرية والعالمية | "+today)[:100]
-          desc=("نشرة يومية تجمع أبرز أخبار كرة القدم المصرية والعالمية، بصور فوتوغرافية حقيقية متغيرة وتعليق صوتي عربي.\\n\\n"
-                +"أبرز الموضوعات:\\n"+"\\n".join("• "+x for x in titles)+"\\n\\n"
-                +"تابع كورة في الملعب لأهم الأخبار والتطورات.\\n#كورة_في_الملعب #أخبار_كرة_القدم #الدوري_المصري #كرة_عالمية")
+          desc=("نشرة يومية تجمع أبرز أخبار كرة القدم المصرية والعالمية، بصور فوتوغرافية حقيقية متغيرة وتعليق صوتي عربي.\n\n"
+                +"أبرز الموضوعات:\n"+"\n".join("• "+x for x in titles)+"\n\n"
+                +"تابع كورة في الملعب لأهم الأخبار والتطورات.\n#كورة_في_الملعب #أخبار_كرة_القدم #الدوري_المصري #كرة_عالمية")
           body={"snippet":{"title":title,"description":desc,"categoryId":"17","tags":["كورة في الملعب","أخبار كرة القدم","أخبار الكرة المصرية","أخبار الكرة العالمية","الدوري المصري","الأهلي","الزمالك","محمد صلاح","football news","soccer news"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
           video=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload("output/kora-long.mp4",mimetype="video/mp4",resumable=True)).execute()
           yt.thumbnails().set(videoId=video["id"],media_body=MediaFileUpload("output/kora-long-thumbnail.jpg",mimetype="image/jpeg")).execute()
