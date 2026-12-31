@@ -1,0 +1,66 @@
+name: Kora Fil Malaab - Daily Long Roundup
+on:
+  workflow_dispatch:
+  schedule:
+    # 13:00 Egypt time (UTC+2 in winter)
+    - cron: "0 11 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: kora-daily-long-roundup
+  cancel-in-progress: false
+jobs:
+  roundup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          pip install -r requirements.txt google-api-python-client google-auth google-auth-httplib2
+      - name: Build roundup from fresh football news and real photos
+        env:
+          KORA_LONG_MODE: "1"
+        run: python main.py
+      - name: Upload daily roundup and custom thumbnail
+        env:
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          python - <<'PY'
+          import os, json, datetime
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+          keys=["YOUTUBE_REFRESH_TOKEN","YOUTUBE_CLIENT_ID","YOUTUBE_CLIENT_SECRET"]
+          missing=[k for k in keys if not os.environ.get(k)]
+          if missing: raise SystemExit("Missing YouTube OAuth secrets: "+", ".join(missing))
+          creds=Credentials(None,refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],token_uri="https://oauth2.googleapis.com/token",client_id=os.environ["YOUTUBE_CLIENT_ID"],client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],scopes=["https://www.googleapis.com/auth/youtube.upload"])
+          yt=build("youtube","v3",credentials=creds)
+          items=json.load(open("output/story_metadata.json",encoding="utf-8"))
+          titles=[x.get("title","") for x in items[:5] if x.get("title")]
+          today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=2))).strftime("%Y-%m-%d")
+          title=("نشرة كورة في الملعب | أهم أخبار الكرة المصرية والعالمية | "+today)[:100]
+          desc=("نشرة يومية تجمع أبرز أخبار كرة القدم المصرية والعالمية، بصور فوتوغرافية حقيقية متغيرة وتعليق صوتي عربي.\\n\\n"
+                +"أبرز الموضوعات:\\n"+"\\n".join("• "+x for x in titles)+"\\n\\n"
+                +"تابع كورة في الملعب لأهم الأخبار والتطورات.\\n#كورة_في_الملعب #أخبار_كرة_القدم #الدوري_المصري #كرة_عالمية")
+          body={"snippet":{"title":title,"description":desc,"categoryId":"17","tags":["كورة في الملعب","أخبار كرة القدم","أخبار الكرة المصرية","أخبار الكرة العالمية","الدوري المصري","الأهلي","الزمالك","محمد صلاح","football news","soccer news"]},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
+          video=yt.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload("output/kora-long.mp4",mimetype="video/mp4",resumable=True)).execute()
+          yt.thumbnails().set(videoId=video["id"],media_body=MediaFileUpload("output/kora-long-thumbnail.jpg",mimetype="image/jpeg")).execute()
+          print("PUBLIC DAILY ROUNDUP:", "https://youtu.be/"+video["id"])
+          PY
+      - name: Save roundup files for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kora-daily-long-roundup
+          path: |
+            output/kora-long.mp4
+            output/kora-long-thumbnail.jpg
+          if-no-files-found: ignore
+          retention-days: 7
