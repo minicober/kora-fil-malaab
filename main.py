@@ -410,11 +410,11 @@ async def main():
             break
     # In long mode, join all successfully rendered fresh stories into one daily roundup.
     if os.getenv("KORA_LONG_MODE") == "1":
-        rendered=sorted(OUT.glob("kora-[0-9]*.mp4"),key=lambda p:int(re.search(r"kora-(\\d+)",p.name).group(1)))
+        rendered=sorted(OUT.glob("kora-[0-9]*.mp4"),key=lambda p:int(re.search(r"kora-(\d+)",p.name).group(1)))
         if len(rendered)<3:
             raise RuntimeError(f"Daily roundup needs at least 3 authentic-photo stories; only {len(rendered)} rendered.")
         concat=OUT/"long-concat.txt"
-        concat.write_text("\\n".join("file '"+p.resolve().as_posix()+"'" for p in rendered),encoding="utf-8")
+        concat.write_text("\n".join("file '"+p.resolve().as_posix()+"'" for p in rendered),encoding="utf-8")
         long_out=OUT/"kora-long.mp4"
         subprocess.run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(concat),"-c","copy","-movflags","+faststart",str(long_out)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         first_scene=OUT/"scene-1-1.png"
