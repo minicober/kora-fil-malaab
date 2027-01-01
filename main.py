@@ -165,8 +165,8 @@ def fetch_article_image(article_url, prefix):
         candidates=[]
         # Attribute order and quote style vary across publisher templates.
         for tag in re.findall(r'<meta\b[^>]*>',page,re.I):
-            prop=re.search(r'(?:property|name)\s*=\s*["']([^"']+)["']',tag,re.I)
-            content=re.search(r'content\s*=\s*["']([^"']+)["']',tag,re.I)
+            prop=re.search(r"""(?:property|name)\s*=\s*["']([^"']+)["']""",tag,re.I)
+            content=re.search(r"""content\s*=\s*["']([^"']+)["']""",tag,re.I)
             if prop and content and prop.group(1).lower() in ("og:image","og:image:url","twitter:image","twitter:image:src"):
                 candidates.append(content.group(1))
         for url in candidates:
