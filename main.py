@@ -66,14 +66,19 @@ def fetch_live_stories(limit=5):
             script+='وسنوافيكم بأي تطورات جديدة فور ظهور معلومات موثوقة. '
             script+='تابعوا كورة في الملعب لأهم أخبار الكرة المصرية والعالمية، واكتبوا رأيكم في التعليقات.'
             image_urls=[]
-            for node in list(item):
+            # RSS publishers use several image namespaces and sometimes put the image
+            # URL in nested media:group elements. Collect all likely image URLs.
+            for node in item.iter():
                 tag_name=node.tag.split('}')[-1].lower()
-                if tag_name in ('thumbnail','content','enclosure'):
+                if tag_name in ('thumbnail','content','enclosure','image'):
                     candidate=node.attrib.get('url') or node.attrib.get('href')
-                    if candidate and candidate.startswith('https://'):
-                        image_urls.append(candidate)
-            image_urls.extend(re.findall(r"""<img[^>]+src=["']([^"']+)["']""",raw_desc,re.I))
-            image_urls=[html.unescape(u) for u in image_urls if u.startswith('https://')]
+                    mime=(node.attrib.get('type') or '').lower()
+                    if candidate and (candidate.startswith('https://') or candidate.startswith('http://')):
+                        if not mime or mime.startswith('image/'):
+                            image_urls.append(candidate)
+            image_urls.extend(re.findall(r"""<img[^>]+(?:src|data-src)=["']([^"']+)["']""",raw_desc,re.I))
+            image_urls=[html.unescape(u) for u in image_urls if u.startswith(('https://','http://'))]
+            image_urls=list(dict.fromkeys(image_urls))
             stories.append({'title':title,'tag':tag,'script':script,
                 'queries':image_terms[:3],'source_url':link,'published':pub,'image_urls':image_urls[:4]})
             if len(stories)>=limit: return True
@@ -158,12 +163,12 @@ def fetch_article_image(article_url, prefix):
         req=urllib.request.Request(article_url,headers={"User-Agent":"Mozilla/5.0 (compatible; KoraFilMalaabBot/1.2)"})
         page=urllib.request.urlopen(req,timeout=18).read(2_000_000).decode("utf-8","ignore")
         candidates=[]
-        for pattern in [
-            r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"',
-            r'<meta[^>]+content="([^"]+)"[^>]+property="og:image"',
-            r'<meta[^>]+name="twitter:image"[^>]+content="([^"]+)"',
-        ]:
-            candidates.extend(re.findall(pattern,page,re.I))
+        # Attribute order and quote style vary across publisher templates.
+        for tag in re.findall(r'<meta\\b[^>]*>',page,re.I):
+            prop=re.search(r'(?:property|name)\\s*=\\s*["\\']([^"\\']+)["\\']',tag,re.I)
+            content=re.search(r'content\\s*=\\s*["\\']([^"\\']+)["\\']',tag,re.I)
+            if prop and content and prop.group(1).lower() in ("og:image","og:image:url","twitter:image","twitter:image:src"):
+                candidates.append(content.group(1))
         for url in candidates:
             url=html.unescape(urllib.parse.urljoin(article_url,url.strip()))
             if not url.startswith("https://"): continue
