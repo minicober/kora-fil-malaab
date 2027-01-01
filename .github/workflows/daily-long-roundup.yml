@@ -2,8 +2,8 @@ name: Kora Fil Malaab - Daily Long Roundup
 on:
   workflow_dispatch:
   schedule:
-    # 13:00 Egypt time (UTC+2 in winter)
-    - cron: "0 11 * * *"
+    # Every 12 hours: 13:00 and 01:00 Egypt time (UTC+2 in winter).
+    - cron: "0 11,23 * * *"
 permissions:
   contents: read
 concurrency:
